@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-marketing"
+  short_description: "Use resources for campaigns, launches and copy"
+  default_prompt: "Use $skillsearch-marketing to create and check the requested marketing deliverable with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false

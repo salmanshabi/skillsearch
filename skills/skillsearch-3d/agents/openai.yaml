@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-3d"
+  short_description: "Choose skills for 3D scenes and shaders"
+  default_prompt: "Use $skillsearch-3d to implement and test the requested 3D scene with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false

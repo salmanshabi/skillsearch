@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-video"
+  short_description: "Apply video production and rendering skills"
+  default_prompt: "Use $skillsearch-video to build and preview the requested video composition with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false

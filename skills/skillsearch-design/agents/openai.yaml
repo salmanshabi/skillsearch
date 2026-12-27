@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-design"
+  short_description: "Find design skills for the current interface"
+  default_prompt: "Use $skillsearch-design to refine the current interface using the project's visual identity with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false

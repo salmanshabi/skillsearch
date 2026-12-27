@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-dev"
+  short_description: "Match the project stack to development resources"
+  default_prompt: "Use $skillsearch-dev to implement my change in the existing stack and test it with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false

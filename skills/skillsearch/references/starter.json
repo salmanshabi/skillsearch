@@ -1,0 +1,205 @@
+{
+  "resources": [
+    {
+      "type": "Skill",
+      "slug": "layout-rhythm",
+      "title": "Layout rhythm",
+      "categories": [
+        "design"
+      ],
+      "keywords": [
+        "interface",
+        "typography",
+        "css",
+        "html",
+        "responsive",
+        "spacing",
+        "design",
+        "polish"
+      ],
+      "summary": "Repair visual hierarchy, spacing and typography in a responsive interface.",
+      "body": "Inspect the page with real short and long content. Mark the primary action, secondary action and reading order. Compare computed styles on adjacent elements that play the same role. Reuse existing type and spacing tokens to remove accidental differences. Move actions beside the content they affect. Check 320 px and desktop widths, keyboard focus and 200% zoom. Report the specific alignment or overflow issue fixed."
+    },
+    {
+      "type": "Skill",
+      "slug": "regression-trace",
+      "title": "Regression trace",
+      "categories": [
+        "dev"
+      ],
+      "keywords": [
+        "development",
+        "feature",
+        "bug",
+        "test",
+        "testing",
+        "debug",
+        "integration",
+        "review",
+        "error",
+        "fix"
+      ],
+      "summary": "Trace a bug through the existing stack and turn the reproduction into a regression test.",
+      "body": "Write down one failing input and the exact expected result. Trace it across the public interface, state update and persistence boundary. Use the nearest existing test harness to demonstrate the failure before editing production code. Fix the first incorrect transformation. Rerun that test and a neighboring case, including an empty or invalid value. Check the diff for unrelated changes."
+    },
+    {
+      "type": "Skill",
+      "slug": "interaction-timing",
+      "title": "Interaction timing",
+      "categories": [
+        "motion",
+        "design"
+      ],
+      "keywords": [
+        "motion",
+        "animation",
+        "animate",
+        "timing",
+        "hover",
+        "transition",
+        "scroll",
+        "gsap",
+        "css",
+        "timeline"
+      ],
+      "summary": "Make an animation respond immediately, reverse cleanly and respect reduced motion.",
+      "body": "List each input and the stable states it can reach. Use the same state model for keyboard, touch and pointer. Start feedback immediately. On interruption animate from the current visual value and cancel stale completion callbacks. Use the project's existing animation runtime. Preserve focus and avoid layout shifts. Under reduced motion apply the end state directly. Test three quick reversals, a resize, and unmounting halfway through."
+    },
+    {
+      "type": "Skill",
+      "slug": "scene-budget",
+      "title": "Scene budget",
+      "categories": [
+        "3d"
+      ],
+      "keywords": [
+        "3d",
+        "threejs",
+        "webgl",
+        "shader",
+        "lighting",
+        "interaction",
+        "scene",
+        "performance",
+        "r3f"
+      ],
+      "summary": "Fit a real-time 3D scene to the device and protect a usable fallback.",
+      "body": "Inspect scene scale, camera, render resolution, mesh count, material variants and texture memory. Measure a representative frame before changing it. Isolate one bottleneck by toggling a pass, reducing pixel ratio or replacing materials temporarily. Keep the least visible fix that improves the measurement. Test resize, context loss, touch and tab visibility. Dispose owned resources on teardown. Provide a static equivalent for unavailable WebGL."
+    },
+    {
+      "type": "Skill",
+      "slug": "render-preflight",
+      "title": "Render preflight",
+      "categories": [
+        "video"
+      ],
+      "keywords": [
+        "video",
+        "captions",
+        "remotion",
+        "hyperframes",
+        "render",
+        "frame",
+        "composition"
+      ],
+      "summary": "Check frame timing, captions and media before rendering a full video.",
+      "body": "Resolve media, dimensions, duration, frame rate and delivery format. Express every cut in whole frames. Inspect the first and last frame of each segment. Render a short sample across the busiest transition and verify safe areas, caption contrast and sync. Check the actual output metadata and compare duration to the planned frame count before a long render."
+    },
+    {
+      "type": "Skill",
+      "slug": "launch-copy",
+      "title": "Launch copy",
+      "categories": [
+        "marketing"
+      ],
+      "keywords": [
+        "marketing",
+        "brand",
+        "copywriting",
+        "campaign",
+        "launch",
+        "positioning",
+        "headline",
+        "voice"
+      ],
+      "summary": "Write launch copy around a specific customer problem, proof and action.",
+      "body": "Identify the person making the decision, the problem they recognize and one change the product delivers. Gather evidence from approved project material. Write a headline, a short demonstration and a precise call to action. Keep unsupported claims out. Check the primary link, mobile line breaks and consistency with the product voice. Return a draft unless publication was explicitly requested."
+    },
+    {
+      "type": "Prompt",
+      "slug": "assembly-view",
+      "title": "Assembly view",
+      "categories": [
+        "design",
+        "motion",
+        "3d"
+      ],
+      "keywords": [
+        "3d",
+        "product",
+        "parts",
+        "exploded",
+        "webgl",
+        "scroll",
+        "animation",
+        "component"
+      ],
+      "summary": "Design a product page where an exploded view explains how components fit.",
+      "prompt": "Build a product detail page around a labeled assembly viewer. Use the project's real parts and naming. In the initial view, present the assembled product with a clear primary action. As the visitor explores components, keep the silhouette and orientation recognizable. Pair the selected component with a concise description, then offer the project's existing conversion action. When assets are unavailable, use an accessible component diagram.",
+      "interaction": "Use a single progress value for assembly separation and a stable ID for part selection. Expose both with native controls. Keep selected text in document order. Support rapid reversal, keyboard operation, reset, resize and reduced motion. Verify that each label still targets the correct part."
+    },
+    {
+      "type": "Prompt",
+      "slug": "release-walkthrough",
+      "title": "Release walkthrough",
+      "categories": [
+        "video",
+        "marketing"
+      ],
+      "keywords": [
+        "video",
+        "launch",
+        "release",
+        "campaign",
+        "storyboard",
+        "demo"
+      ],
+      "summary": "Plan and build a short feature demonstration from real product states.",
+      "prompt": "Create an 18-second release walkthrough. Show the initial task for three seconds, demonstrate the decisive action over nine seconds, hold on the result for four seconds and reserve two seconds for the next action. Use real interface states, mask personal data and keep important text legible without sound. Prepare a caption track and check duration frame by frame."
+    },
+    {
+      "type": "Plugin",
+      "title": "playwright",
+      "categories": [
+        "dev",
+        "design"
+      ],
+      "keywords": [
+        "browser",
+        "test",
+        "testing",
+        "automation",
+        "accessibility"
+      ],
+      "market": "claude-plugins-official",
+      "repo": "https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/playwright",
+      "summary": "Exercise real browser interactions and check interface behavior through an authorized Playwright integration."
+    },
+    {
+      "type": "Plugin",
+      "title": "frontend-design",
+      "categories": [
+        "design"
+      ],
+      "keywords": [
+        "interface",
+        "typography",
+        "layout",
+        "frontend"
+      ],
+      "market": "claude-plugins-official",
+      "repo": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design",
+      "summary": "Use a frontend design plugin for layout and visual implementation guidance."
+    }
+  ]
+}

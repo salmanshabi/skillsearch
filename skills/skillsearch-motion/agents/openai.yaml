@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-motion"
+  short_description: "Apply animation skills and interactive prompts"
+  default_prompt: "Use $skillsearch-motion to build and verify a reusable interaction in this project with the best matches from the configured library."
+policy:
+  allow_implicit_invocation: false
