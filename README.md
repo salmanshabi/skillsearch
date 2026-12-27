@@ -61,6 +61,22 @@ Each record needs a title, type, summary and categories. A skill has a lowercase
 
 The helper also supports compatible NEXT offline HTML exports. The optional `--live HTTPS_URL` mode needs an authorized NEXT-format endpoint, Node.js and a hidden interactive password prompt. It cannot read ordinary websites. Never put a password in command arguments, configuration, chat or the repository.
 
+### Install from a protected library
+
+Use the command supplied by the library, or extract its team ZIP and run `python3 -I install.py --host both` inside the extracted folder. A team ZIP can include a `library-url.txt` containing only its HTTPS endpoint. A public checkout uses the starter catalogue unless you configure a source.
+
+For a compatible encrypted endpoint you administer, the equivalent command is
+
+```sh
+python3 -I install.py --host both --sync-library https://example.org/library/
+```
+
+Use a trusted terminal with Python 3.9+ and Node.js 20+. Enter the password once at the hidden prompt. The installer decrypts the catalogue on this machine and downloads the packages. It stores neither the password nor the package keys. Searches and packaged installs then work offline. External services and repository clones still require access to their providers.
+
+**Keep the offline copy private.** The unencrypted catalogue and packages are stored in `~/.config/skillsearch/full-library.html` with owner-only file permissions. Keep this file out of shared folders. Both apps use the path in `~/.config/skillsearch/library`. Configuring this source replaces the previous default path and leaves the previous source file alone. Unset `SKILLSEARCH_LIBRARY` if it overrides your default.
+
+Rerun the same command to refresh. A failed unlock or interrupted download leaves the previous copy intact. Removing the local copy and its configuration requires deleting both files above. Revoking website access does not erase existing offline copies.
+
 ## How it works
 
 The assistant reviews the task and current source, identifies where the technique belongs, and reads the best matching instructions. It can reuse locally installed skills even when they are missing from the catalogue. It adapts the method to the current framework, brand, content and behavior, then checks the changes using project tests or a preview. Follow-up requests keep using the relevant guidance. There is no background process.

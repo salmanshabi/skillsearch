@@ -1,12 +1,22 @@
 """End-to-end tests with a temporary home, example library and synthetic transcripts."""
 
+import base64
+import hashlib
+import io
 import json
 import os
+import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
+from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "skills" / "skillsearch"
@@ -105,6 +115,133 @@ class SkillSearchTests(unittest.TestCase):
         skill["slug"] = "../escape"
         f.write_text(json.dumps({"resources": [skill]}))
         self.execute(CLI, "--host", "codex", "search", "type", success=False)
+
+    def test_sync_requires_hidden_terminal(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(ROOT / "install.py"),
+                "--sync-library",
+                "https://example.invalid/",
+            ],
+            cwd=self.project,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Terminal", result.stderr)
+        self.assertFalse((self.home / ".config/skillsearch").exists())
+        self.assertFalse((self.home / ".agents").exists())
+
+    @unittest.skipUnless(shutil.which("node"), "Encrypted library sync requires Node.js 20+")
+    def test_sync_full_catalogue_offline_and_failed_refresh(self):
+        sys.path.insert(0, str(ROOT))
+        sys.path.insert(0, str(DIST / "scripts"))
+        import install
+        import library_next
+        import sync_library
+
+        binary = subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()
+        self.env["PATH"] = str(Path(binary).parent) + os.pathsep + self.env["PATH"]
+        seal = """
+        const c = require('node:crypto'), input = require('node:fs').readFileSync(0);
+        const secret = input.subarray(0,32), salt = c.randomBytes(32), iv = c.randomBytes(12);
+        const index = process.argv[1] === 'index';
+        const key = index ? c.pbkdf2Sync(secret, salt, 1200000, 32, 'sha256') : secret;
+        const cipher = c.createCipheriv('aes-256-gcm', key, iv);
+        process.stdout.write(Buffer.concat([...(index ? [salt] : []), iv,
+            cipher.update(input.subarray(32)), cipher.final(), cipher.getAuthTag()]));
+        """
+
+        def encrypt(data, key, mode):
+            return subprocess.check_output([binary, "-e", seal, mode], input=key + data)
+
+        password = secrets.token_hex(16)
+        key = secrets.token_bytes(32)
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("river-guide/SKILL.md", "---\nname: river-guide\ndescription: Map rivers.\n---\n")
+        package = encrypt(archive.getvalue(), key, "package")
+        pid = hashlib.sha256(package).hexdigest()[:40]
+        encoded = base64.b64encode(key).decode()
+        rows = [
+            {
+                "id": "river",
+                "slug": "river-guide",
+                "title": "River guide",
+                "type": "Skill",
+                "summary": "Map rivers",
+                "media": {"image": [pid, encoded]},
+            }
+        ]
+        cfg = self.home / ".config/skillsearch/library"
+        snapshot = cfg.with_name("full-library.html")
+
+        def site():
+            body = sync_library.block("data", rows) + sync_library.block(
+                "files", {"river-guide": [pid, encoded]}
+            )
+            index = encrypt(body, password.encode(), "index")
+            ref = "data/" + hashlib.sha256(index).hexdigest()[:40] + ".bin"
+            return {"": ref.encode(), ref: index, "data/" + pid + ".bin": package}
+
+        server = site()
+
+        def sync():
+            install.install("both", None, "https://example.invalid/private/")
+
+        with ExitStack() as mocks:
+            mocks.enter_context(patch.dict(os.environ, self.env, clear=True))
+            mocks.enter_context(patch.object(sys.stdin, "isatty", return_value=True))
+            mocks.enter_context(
+                patch.object(library_next, "fetch", side_effect=lambda url, path="": server[path])
+            )
+            prompt = mocks.enter_context(
+                patch.object(library_next.getpass, "getpass", return_value="incorrect")
+            )
+            with self.assertRaises(ValueError):
+                sync()
+            self.assertFalse(cfg.exists() or snapshot.exists() or (self.home / ".agents").exists())
+            prompt.return_value = password
+            sync()
+            self.assertEqual(prompt.call_count, 2)
+            self.assertEqual(cfg.read_text().strip(), str(snapshot))
+            self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(cfg.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(cfg.parent.stat().st_mode & 0o777, 0o700)
+            original = snapshot.read_bytes()
+            for f in self.home.rglob("*"):
+                if f.is_file():
+                    for value in (password.encode(), key, encoded.encode()):
+                        self.assertNotIn(value, f.read_bytes())
+            with (
+                patch.object(sync_library.time, "sleep"),
+                patch.object(
+                    library_next.Library, "archive", side_effect=ConnectionError("interrupted")
+                ) as interrupted,
+            ):
+                with self.assertRaises(ConnectionError):
+                    sync()
+                self.assertEqual(interrupted.call_count, 3)
+                self.assertEqual(snapshot.read_bytes(), original)
+            server["data/" + pid + ".bin"] = package[:-4]
+            with self.assertRaises(ValueError):
+                sync()
+            self.assertEqual(snapshot.read_bytes(), original)
+            rows[0]["title"] = "Updated river guide"
+            server = site()
+            sync()
+            self.assertNotEqual(snapshot.read_bytes(), original)
+            self.assertEqual(prompt.call_count, 5)
+        for host, base in (("codex", ".agents"), ("claude", ".claude")):
+            helper = self.home / base / "skills/skillsearch/scripts/skillsearch.py"
+            data = self.run_cli("show", "skill:river-guide", host=host, cli=helper)
+            self.assertEqual(data["skill:river-guide"]["title"], "Updated river guide")
+            applied = self.run_cli("apply", "skill:river-guide", host=host, cli=helper)
+            self.assertEqual(applied["results"]["skill:river-guide"]["status"], "installed")
 
     def test_plugin_and_host_boundaries(self):
         plugin = self.run_cli("search", "browser", "--type", "plugin")["matches"]["plugin"][0]

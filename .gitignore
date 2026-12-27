@@ -9,6 +9,8 @@ __pycache__/
 .claude/
 .codex/
 library.json
+library-url.txt
+full-library.html
 index.html
 *.zip
 *.jsonl
