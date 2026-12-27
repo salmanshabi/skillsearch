@@ -9,6 +9,7 @@ from pathlib import Path
 
 from lanes import categories
 from library_next import key
+from materialize import HOSTS, directory, readable
 from rank import CUES, group, words
 
 NAME = r"[a-zA-Z0-9][\w.-]{0,80}(?::[a-zA-Z0-9][\w.-]{0,80})?"
@@ -225,7 +226,34 @@ def evidence(path, host, project, scope, counts):
                                 yield token, label, item[1], item[2]
 
 
-def recall(lib, project, query, scope, source, category, limit, max_files):
+def installed_instructions(project, target_host, name):
+    """Resolve exact names in the target host, never paths supplied by an old conversation."""
+    if not re.fullmatch(r"[a-zA-Z0-9][\w.-]{0,80}", name):
+        return []
+    home = Path.home()
+    local = [HOSTS[target_host]] + ([".codex"] if target_host == "codex" else [])
+    roots = [(project / folder, "./" + folder) for folder in local]
+    if target_host == "codex":
+        roots.append((home / ".agents", "~/.agents"))
+    var = "CODEX_HOME" if target_host == "codex" else "CLAUDE_CONFIG_DIR"
+    default = ".codex" if target_host == "codex" else ".claude"
+    configured = Path(os.getenv(var) or home / default)
+    if configured.is_absolute():
+        roots.append((configured, "~/" + default if configured == home / default else "$" + var))
+    found = []
+    for root, display in roots:
+        try:
+            if root.is_symlink():
+                continue
+            doc = directory(root, "skills", name) / "SKILL.md"
+            if readable(doc):
+                found.append(f"{display}/skills/{name}/SKILL.md")
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def recall(lib, project, query, scope, source, category, limit, max_files, target_host):
     names = defaultdict(list)
     for row in lib.rows:
         if group(row) == "reference":
@@ -286,11 +314,17 @@ def recall(lib, project, query, scope, source, category, limit, max_files):
             counts["files_scanned"] += 1
         except (OSError, TypeError, ValueError, OverflowError, RecursionError):
             counts["unreadable_files"] += 1
+    matches = [v for _, v in sorted(scores.values(), key=lambda s: -s[0])[:limit]]
+    for match in matches:
+        match["installed"] = installed_instructions(project, target_host, match["skill"])
+        if not match["keys"] and match["installed"]:
+            match["catalogue"] = "Local skill available outside the catalogue."
     return {
+        "target_host": target_host,
         "scope": scope,
         "source": source,
         "category": category,
         "available_files": len(files),
         "counts": dict(counts),
-        "matches": [v for _, v in sorted(scores.values(), key=lambda s: -s[0])[:limit]],
+        "matches": matches,
     }

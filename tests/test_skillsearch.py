@@ -265,6 +265,56 @@ class SkillSearchTests(unittest.TestCase):
         result = self.run_cli("history", "carousel", "--category", "motion")
         self.assertEqual(result["matches"][0]["keys"], ["skill:interaction-timing"])
 
+    def test_recall_finds_current_instructions_for_an_uncatalogued_skill(self):
+        def event(role, content):
+            return {"type": role, "cwd": "/old/store", "message": {"role": role, "content": content}}
+
+        self.logs(
+            ".claude/projects/old/other.jsonl",
+            [
+                event("user", "Preserve the drawer position when the transition reverses."),
+                event(
+                    "assistant",
+                    [
+                        {
+                            "type": "tool_use",
+                            "id": "a",
+                            "name": "Skill",
+                            "input": {"skill": "drawer-ease"},
+                        }
+                    ],
+                ),
+                event("user", [{"type": "tool_result", "tool_use_id": "a", "content": "success"}]),
+            ],
+        )
+        docs = [
+            self.project / ".agents/skills/drawer-ease/SKILL.md",
+            self.home / ".codex/skills/drawer-ease/SKILL.md",
+            self.home / ".claude/skills/drawer-ease/SKILL.md",
+        ]
+        for doc in docs:
+            doc.parent.mkdir(parents=True)
+            doc.write_text("---\nname: drawer-ease\n---\nLocal instructions.\n")
+        args = ["history", "drawer position", "--scope", "all", "--category", "motion"]
+        codex = self.run_cli(*args)
+        match = codex["matches"][0]
+        self.assertEqual(match["keys"], [])
+        self.assertEqual(match["host"], "claude")
+        self.assertEqual(codex["target_host"], "codex")
+        self.assertEqual(
+            match["installed"],
+            ["./.agents/skills/drawer-ease/SKILL.md", "~/.codex/skills/drawer-ease/SKILL.md"],
+        )
+        claude = self.run_cli(*args, host="claude")
+        self.assertEqual(claude["matches"][0]["installed"], ["~/.claude/skills/drawer-ease/SKILL.md"])
+        for text in ("Local instructions.", str(self.home), "/old/store"):
+            self.assertNotIn(text, json.dumps([codex, claude]))
+
+        docs[0].unlink()
+        docs[0].symlink_to(docs[2])
+        fresh = self.run_cli(*args)
+        self.assertEqual(fresh["matches"][0]["installed"], ["~/.codex/skills/drawer-ease/SKILL.md"])
+
 
 if __name__ == "__main__":
     unittest.main()

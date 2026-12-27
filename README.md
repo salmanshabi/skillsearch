@@ -1,6 +1,8 @@
 # skillsearch
 
-Find the skill you used in an earlier chat, or choose skills, prompts and plugins for the project open in Codex or Claude Code. Ask for a change and the assistant reads the selected resources, implements the change and checks the result. Ask for a lookup and it leaves the project alone.
+Find a skill from an earlier chat or choose skills, prompts and plugins for the project open in Codex or Claude Code. **By default, the assistant finds the method, applies it to the active project and checks the result in the same turn.** You can say “find the skill we used for the sliding filter” and the assistant will adapt it to the filter already in your project.
+
+For a read-only answer, say **“lookup only”** or **“just tell me the name, no edits.”** You can also request a download, installation or plan only. If the current project has several plausible targets, the assistant asks which one you mean before editing.
 
 ## Install
 
@@ -19,8 +21,9 @@ This installs the main skill and six shortcuts into [Codex](https://developers.o
 In Codex use `$skillsearch`. In Claude Code use `/skillsearch`. Add a category when you know the discipline.
 
 ```text
-$skillsearch What skill did I use in one of my previous chats to make that rotating glass product viewer?
-/skillsearch-motion Find the skill I used for the reversible menu animation and apply it to the mobile drawer here.
+$skillsearch Find the skill I used in an earlier chat for that rotating glass product viewer.
+/skillsearch-motion Find the skill I used for the reversible menu animation.
+$skillsearch-3d Lookup only. Which skills did I use for the glass viewer? No edits.
 $skillsearch-dev Reproduce the checkout bug, fix it and add a regression test.
 /skillsearch-design Polish the type hierarchy on the pricing page without changing the brand.
 ```
@@ -39,7 +42,7 @@ $skillsearch-dev Reproduce the checkout bug, fix it and add a regression test.
 
 All seven commands support history. Specify “in this project” or “across my chats” and describe the result in your own words. A lookup uses local Codex and Claude Code session files on this machine. It looks for successful tool invocations and reads of `SKILL.md` near matching user requests. A mention or request counts as weaker evidence. A successful read alone cannot establish how thoroughly the instructions were followed.
 
-The helper reads history only through its `history` command. It returns names, evidence labels, host, session file date, matched terms and any matching catalogue keys to the calling assistant. It does not return transcripts, build a chat index or contact a network service. The host assistant can see the returned results. Avoid sensitive terms in search queries.
+The helper reads history only through its `history` command. It returns names, evidence labels, host, session file date, matched terms, matching catalogue keys and relative locations of installed instructions on the target host. It does not return transcripts, build a chat index or contact a network service. The host assistant can see the returned results. Avoid sensitive terms in search queries.
 
 Local JSONL files live under `$CODEX_HOME/sessions`, `$CODEX_HOME/archived_sessions` and `$CLAUDE_CONFIG_DIR/projects`. Defaults use `~/.codex` and `~/.claude`. Deleted, cloud-only and inaccessible chats are unavailable. Large records, unsupported log formats, indirect tool calls and implicit skill usage may be missed. Matching uses words, aliases and nearby requests. Try a distinctive noun from the original task.
 
@@ -60,7 +63,7 @@ The helper also supports compatible NEXT offline HTML exports. The optional `--l
 
 ## How it works
 
-The assistant reviews the current task, repository conventions and source. The helper ranks library entries against the task and available stack signals, including package dependencies and framework markers. The assistant chooses a small set, reads the instructions and continues working. It checks installed project resources again when resuming. There is no background process.
+The assistant reviews the task and current source, identifies where the technique belongs, and reads the best matching instructions. It can reuse locally installed skills even when they are missing from the catalogue. It adapts the method to the current framework, brand, content and behavior, then checks the changes using project tests or a preview. Follow-up requests keep using the relevant guidance. There is no background process.
 
 - `apply` installs individual skills and prompt bundles under the current project's `.agents/skills` or `.claude/skills`. It reuses matching files and refuses to replace differing ones. Keep private bundles out of commits.
 - Plugin lookups can return local guidance. A source checkout does not grant access to a plugin runtime. Native tools, sign-in, compatibility and permission still matter. Claude Code can install a supported plugin at local scope with the explicit `--install-plugin` option. Codex uses its native plugin manager.
@@ -68,7 +71,7 @@ The assistant reviews the current task, repository conventions and source. The h
 
 ## Use the helper directly
 
-Run these from the project you want to change. For Claude Code, use the corresponding `~/.claude` path and `--host claude`. These examples assume the starter catalogue.
+Run these from the project you want to change. For Claude Code, use the corresponding `~/.claude` path and `--host claude`. These examples assume the starter catalogue. The Python helper handles discovery and package setup. Use the skill inside Codex or Claude Code for the assistant to make and verify project edits.
 
 ```sh
 helper="$HOME/.agents/skills/skillsearch/scripts/skillsearch.py"

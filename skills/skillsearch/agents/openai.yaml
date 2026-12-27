@@ -1,4 +1,4 @@
 interface:
   display_name: "skillsearch"
-  short_description: "Find resources and apply them to the current project"
-  default_prompt: "Use $skillsearch to match my project to the configured library, apply the best resources, and implement and test the requested changes."
+  short_description: "Find the right skills, implement the change and verify it"
+  default_prompt: "Use $skillsearch to find the right resources and use them now to implement and check the change in this project."

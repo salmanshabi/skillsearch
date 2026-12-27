@@ -134,6 +134,7 @@ def main():
                 args.category,
                 args.limit,
                 args.max_files,
+                args.host,
             )
         )
         return 0
