@@ -34,15 +34,16 @@ PREVIOUS = {
 
 def fingerprint(dest):
     h = hashlib.sha256()
-    for file in sorted(dest.rglob("*")):
+    # Path objects sort differently on Windows. Compare plain name parts instead.
+    for file in sorted(dest.rglob("*"), key=lambda p: p.relative_to(dest).parts):
         if file.is_symlink():
             raise ValueError("Preserving linked files in " + str(dest))
-        if file.is_dir():
+        if file.is_dir() or file.parent.name == "__pycache__":
             continue
         if not file.is_file() or file.stat().st_size > 1024 * 1024:
             raise ValueError("Unexpected installation file.")
         h.update((file.relative_to(dest).as_posix() + "\0").encode())
-        h.update(hashlib.sha256(file.read_bytes()).digest())
+        h.update(hashlib.sha256(file.read_bytes().replace(b"\r\n", b"\n")).digest())
     return h.hexdigest()
 
 

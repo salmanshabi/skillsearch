@@ -55,6 +55,30 @@ class Windows(unittest.TestCase):
     def test_memory_without_posix_modules(self):
         self.run_check(PRELUDE + CHECK)
 
+    def test_installer_recognizes_a_release_on_windows(self):
+        code = """
+import pathlib, sys, tempfile
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1] + "/../../..")
+import install
+with tempfile.TemporaryDirectory() as tmp:
+    dest = pathlib.Path(tmp).resolve() / "skillsearch"
+    (dest / "agents").mkdir(parents=True)
+    (dest / "SKILL.md").write_bytes(b"one\\ntwo\\n")
+    (dest / "agents/openai.yaml").write_bytes(b"three\\n")
+    want = install.fingerprint(dest)
+    # Windows orders paths without case, may check out CRLF and can leave bytecode behind.
+    pathlib.PurePath.__lt__ = lambda a, b: str(a).lower() < str(b).lower()
+    assert sorted(dest.iterdir())[0].name == "agents"
+    (dest / "SKILL.md").write_bytes(b"one\\r\\ntwo\\r\\n")
+    (dest / "__pycache__").mkdir()
+    (dest / "__pycache__/x.pyc").write_bytes(b"cache")
+    assert install.fingerprint(dest) == want
+    (dest / "SKILL.md").write_bytes(b"edited")
+    assert install.fingerprint(dest) != want
+"""
+        self.run_check(code)
+
 
 if __name__ == "__main__":
     unittest.main()
