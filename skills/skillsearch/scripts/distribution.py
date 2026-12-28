@@ -1,6 +1,6 @@
 """Versioned installation manifest shared by the installer and diagnostics."""
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 NAMES = ["skillsearch"] + [
     "skillsearch-" + s
     for s in (

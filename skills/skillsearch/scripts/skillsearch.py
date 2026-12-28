@@ -127,6 +127,11 @@ def parse():
                 action="store_true",
                 help="Allow Claude Code to install a missing parent plugin at local scope",
             )
+            sub.add_argument(
+                "--everywhere",
+                action="store_true",
+                help="Install in the personal folder for every project, or a plugin at user scope",
+            )
     args = p.parse_args()
     if args.action in ("history", "recall") and (args.max_files < 0 or args.live):
         p.error("History requires a nonnegative file limit and a local library.")
@@ -340,7 +345,9 @@ def main():
     if args.action == "show":
         report({key(r): describe(lib, r) for r in rows})
         return 0
-    if project == Path.home().resolve() or project == project.parent:
+    everywhere = getattr(args, "everywhere", False)
+    target = Path.home().resolve() if everywhere else project
+    if not everywhere and (project == Path.home().resolve() or project == project.parent):
         raise ValueError("Choose a project folder, not the home or filesystem root.")
     if any(group(r) == "reference" for r in rows):
         raise ValueError(
@@ -349,19 +356,23 @@ def main():
     targets = [r.get("originalName", r["slug"]) for r in rows if r.get("slug")]
     if len(set(targets)) != len(targets):
         raise ValueError("Two packages use the same folder. Select one version.")
+    if everywhere:
+        base["scope"] = "every project"
     results = base["results"] = {}
     ok = True
     for r in rows:
         try:
             owner = lib.owners.get(key(r), lib)
+            if r.get("doc") and everywhere:
+                raise ValueError("Already a local resource. Only library packages use --everywhere.")
             if r.get("doc"):
                 result = discovery.use_local(r, args.host)
             elif args.action == "clone":
                 result = clone(owner, r, project, args.host)
             elif r.get("slug"):
-                result = install(owner, r, project, args.host)
+                result = install(owner, r, target, args.host)
             else:
-                result = plugin(owner, r, project, args.host, args.install_plugin)
+                result = plugin(owner, r, project, args.host, args.install_plugin, everywhere)
             if result["status"] == "unavailable":
                 ok = False
         except (

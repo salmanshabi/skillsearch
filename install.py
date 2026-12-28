@@ -16,15 +16,19 @@ from distribution import CORE, NAMES, VERSION
 
 HOSTS = {"codex": ".agents", "claude": ".claude"}
 
-# Hashes of the exact public 1.x release. No local data or payloads.
+# Hashes of exact public releases that can be replaced. No local data or payloads.
 PREVIOUS = {
-    "skillsearch": "a4fe3dd4742137accb3587c48dea8adb7aeec3205d1582fa21225f19cbe4fff4",
-    "skillsearch-3d": "f5bd0daf628ec54e14d81b8b768c5100b6c9778f4fb507cf0ba448aa3bc4b868",
-    "skillsearch-design": "e678255c72f4fd51356340f3806242ba546acd917891cfbda4b087992b53c762",
-    "skillsearch-dev": "471dfd99b49cb0a8df109a59ad181c611844642500aeaa2bf2e5d2296a33c9d3",
-    "skillsearch-marketing": "4b80d113b30b2339c78a839040d3fc27929c98b9141609ea59a6e4068e376f3d",
-    "skillsearch-motion": "86c085c52d7a58947952ce54353195d1927c49b1b646900eb3222c3a538d364e",
-    "skillsearch-video": "7f5cbc3bea09bfbcae894470162b7f9230a4995feb4f4a5fd4f84b996f528038",
+    "skillsearch": (
+        "a4fe3dd4742137accb3587c48dea8adb7aeec3205d1582fa21225f19cbe4fff4",  # 1.x
+        "07406fb4e11e216d14f48f19e68e3a0eb25b404e7c772790aac14c344af07dfc",  # 2.0.0
+        "44b4e6c8ce005b9fc3e2820134bd7853a047378c4b3bfafbc40f79aba4dd5da7",  # 2.0.0 with Windows support
+    ),
+    "skillsearch-3d": ("f5bd0daf628ec54e14d81b8b768c5100b6c9778f4fb507cf0ba448aa3bc4b868",),
+    "skillsearch-design": ("e678255c72f4fd51356340f3806242ba546acd917891cfbda4b087992b53c762",),
+    "skillsearch-dev": ("471dfd99b49cb0a8df109a59ad181c611844642500aeaa2bf2e5d2296a33c9d3",),
+    "skillsearch-marketing": ("4b80d113b30b2339c78a839040d3fc27929c98b9141609ea59a6e4068e376f3d",),
+    "skillsearch-motion": ("86c085c52d7a58947952ce54353195d1927c49b1b646900eb3222c3a538d364e",),
+    "skillsearch-video": ("7f5cbc3bea09bfbcae894470162b7f9230a4995feb4f4a5fd4f84b996f528038",),
 }
 
 
@@ -62,7 +66,7 @@ def install(host, library, sync_url=None, upgrade=False):
             dest = folder(home, base, "skills", name)
             replacing = False
             if dest.exists() and upgrade and name in PREVIOUS:
-                replacing = fingerprint(dest) == PREVIOUS[name]
+                replacing = fingerprint(dest) in PREVIOUS[name]
             for rel in files:
                 src = ROOT / name / rel
                 if (
@@ -139,7 +143,7 @@ def install(host, library, sync_url=None, upgrade=False):
                 output.write_bytes((ROOT / dest.name / rel).read_bytes())
                 output.chmod(0o600)
             if replacing:
-                if dest.is_symlink() or fingerprint(dest) != PREVIOUS[dest.name]:
+                if dest.is_symlink() or fingerprint(dest) not in PREVIOUS[dest.name]:
                     raise ValueError("Previous version changed while installing.")
                 # Keep the old directory until the new one is in place.
                 old = Path(tmp) / "previous"
@@ -176,7 +180,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", choices=("both", *HOSTS), default="both")
     parser.add_argument(
-        "--upgrade", action="store_true", help="Replace only verified unmodified 1.x installations"
+        "--upgrade", action="store_true", help="Replace only verified unmodified earlier installations"
     )
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument(

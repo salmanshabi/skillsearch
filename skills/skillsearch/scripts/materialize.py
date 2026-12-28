@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -135,7 +136,7 @@ def install(lib, row, project, host):
     return result
 
 
-def local_plugins(name, host, project):
+def local_plugins(name, host, project, everywhere=False):
     # Cache paths are useful for reading even before a client reload. A cache is not proof of activation.
     home = Path.home()
     if host == "claude":
@@ -146,8 +147,8 @@ def local_plugins(name, host, project):
                 if ident.split("@")[0].casefold() != name.casefold():
                     continue
                 for ent in entries:
-                    if ent.get("scope") in ("local", "project") and ent.get("projectPath") != str(
-                        project
+                    if ent.get("scope") in ("local", "project") and (
+                        everywhere or ent.get("projectPath") != str(project)
                     ):
                         continue
                     if ent.get("installPath"):
@@ -195,12 +196,12 @@ def parent_plugin(lib, row):
     return parent
 
 
-def plugin(lib, row, project, host, allow_install):
+def plugin(lib, row, project, host, allow_install, everywhere=False):
     parent = parent_plugin(lib, row)
     name = parent["title"]
 
     def find(which):
-        for root, ident in local_plugins(name, which, project):
+        for root, ident in local_plugins(name, which, project, everywhere):
             if which == "claude" and ident.split("@")[-1] != parent["market"]:
                 continue
             file = member_file(root, row)
@@ -218,7 +219,8 @@ def plugin(lib, row, project, host, allow_install):
         return matched
     if allow_install and host == "claude":
         if any(
-            ident.split("@")[-1] == parent["market"] for _, ident in local_plugins(name, host, project)
+            ident.split("@")[-1] == parent["market"]
+            for _, ident in local_plugins(name, host, project, everywhere)
         ):
             return {
                 "status": "unavailable",
@@ -228,7 +230,12 @@ def plugin(lib, row, project, host, allow_install):
         market = MARKETS.get(parent["market"])
         if not market:
             raise ValueError("Unsupported marketplace.")
-        args = ["claude", "plugin", "install", name, "--marketplace", market, "--scope", "local"]
+        # Resolve the full path because Windows npm installations use claude.cmd.
+        claude = shutil.which("claude")
+        if not claude:
+            raise ValueError("The claude command is not on PATH.")
+        scope = "user" if everywhere else "local"
+        args = [claude, "plugin", "install", name, "--marketplace", market, "--scope", scope]
         subprocess.run(args, cwd=project, check=True, timeout=180, capture_output=True)
         matched = find(host)
         if matched:

@@ -335,6 +335,46 @@ class Local(unittest.TestCase):
         self.assertFalse(self.cli("recall", q, "--scope", "all")["matches"])
         self.cli("recall", q, cwd=old, fail=True)
 
+    def test_apply_everywhere(self):
+        key = "skill:layout-rhythm"
+        for host, base in (("claude", ".claude"), ("codex", ".agents")):
+            doc = self.home / base / "skills/layout-rhythm/SKILL.md"
+            for status in ("installed", "already present"):
+                data = self.cli("apply", key, "--everywhere", host=host, cwd=self.home)
+                self.assertEqual(data["scope"], "every project")
+                self.assertEqual(data["results"][key]["status"], status)
+                self.assertEqual(Path(data["results"][key]["read"]), doc)
+            doc.write_text("my edits")
+            self.cli("apply", key, "--everywhere", host=host, fail=True)
+            self.assertEqual(doc.read_text(), "my edits")
+        self.assertEqual([p.name for p in self.project.iterdir()], ["index.html"])
+        self.cli("apply", key, cwd=self.home, fail=True)
+
+    def test_plugin_everywhere_uses_user_scope(self):
+        tools = self.home / "bin"
+        tools.mkdir()
+        fake = tools / "claude"
+        log = self.home / "args"
+        fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+        fake.chmod(0o700)
+        self.env["PATH"] = f"{tools}:{self.env['PATH']}"
+        # A copy limited to this project must not count as installed everywhere.
+        copy = self.home / "cache"
+        copy.mkdir()
+        (copy / "README.md").write_text("Playwright")
+        registry = self.home / ".claude/plugins/installed_plugins.json"
+        registry.parent.mkdir(parents=True)
+        entry = {"scope": "local", "projectPath": str(self.project), "installPath": str(copy)}
+        registry.write_text(
+            json.dumps({"plugins": {"playwright@claude-plugins-official": [entry]}})
+        )
+        flags = ("apply", "plugin:playwright", "--install-plugin")
+        self.cli(*flags, host="claude")
+        self.assertFalse(log.exists())
+        self.cli(*flags, "--everywhere", host="claude")
+        self.assertIn("install playwright", log.read_text())
+        self.assertIn("--scope user", log.read_text())
+
     def test_installer_preserves_local_edits_with_upgrade(self):
         cmd = [sys.executable, "-I", str(ROOT / "install.py"), "--host", "both", "--upgrade"]
         for _ in range(2):
