@@ -6,11 +6,141 @@ import math
 import re
 import unicodedata
 
+from intent import OPERATIONS, affinity, concepts, enrich
 from lanes import DEFAULTS, categories
 from library_next import key
 
 IGNORE = set(
-    "a about add an and application app are as at be best between build by can change create current develop do exact existing file find for from get give help how i implement in into is it library like make me my need new of on or our page please project put resource resources search set site setup should skill skills skillsearch something that the them these this to up use using want we web website what which with work would you your plugin plugins prompt prompts".split()
+    [
+        "keep",
+        "everything",
+        "while",
+        "past",
+        "it",
+        "something",
+        "thing",
+        "as",
+        "like",
+        "that",
+        "in",
+        "when",
+        "all",
+        "them",
+        "at",
+        "over",
+        "then",
+        "also",
+        "go",
+        "goes",
+        "went",
+        "down",
+        "up",
+        "do",
+        "same",
+        "here",
+        "there",
+        "just",
+        "through",
+        "out",
+        "some",
+        "from",
+        "did",
+        "work",
+        "worked",
+        "am",
+        "if",
+        "without",
+        "which",
+        "give",
+        "too",
+        "a",
+        "about",
+        "add",
+        "an",
+        "and",
+        "application",
+        "app",
+        "are",
+        "as",
+        "at",
+        "be",
+        "best",
+        "between",
+        "build",
+        "by",
+        "can",
+        "change",
+        "create",
+        "current",
+        "develop",
+        "do",
+        "exact",
+        "existing",
+        "file",
+        "find",
+        "for",
+        "from",
+        "get",
+        "give",
+        "help",
+        "how",
+        "i",
+        "implement",
+        "in",
+        "into",
+        "is",
+        "it",
+        "library",
+        "like",
+        "make",
+        "me",
+        "my",
+        "need",
+        "new",
+        "of",
+        "on",
+        "or",
+        "our",
+        "page",
+        "please",
+        "project",
+        "put",
+        "resource",
+        "resources",
+        "search",
+        "set",
+        "site",
+        "setup",
+        "should",
+        "skill",
+        "skills",
+        "skillsearch",
+        "something",
+        "that",
+        "the",
+        "them",
+        "these",
+        "this",
+        "to",
+        "up",
+        "use",
+        "using",
+        "want",
+        "we",
+        "web",
+        "website",
+        "what",
+        "which",
+        "with",
+        "work",
+        "would",
+        "you",
+        "your",
+        "plugin",
+        "plugins",
+        "prompt",
+        "prompts",
+    ]
 )
 ALIASES = {
     "three": "threejs",
@@ -191,6 +321,17 @@ def signals(path):
     ]:
         if (path / file).is_file():
             found.update(tag.split())
+    # Static demos frequently load libraries directly rather than via a package manager.
+    html = text("index.html").lower()
+    for needle, signal in (
+        ("gsap", "gsap"),
+        ("scrolltrigger", "scrolltrigger"),
+        ("three.min", "threejs"),
+        ("stylesheet", "css"),
+        ("canvas", "canvas"),
+    ):
+        if needle in html:
+            found.add(signal)
     return sorted(found)
 
 
@@ -214,7 +355,11 @@ def compatible(row, title, q, ctx):
     }:
         if len(q & title) < 2:
             return False
-    slug = row.get("slug")
+    slug = row.get("slug") or ""
+    if (slug.startswith("inertia-rails-") or slug in ("shadcn-inertia", "alba-inertia")) and not (
+        q | ctx
+    ) & {"rails", "inertia", "alba"}:
+        return False
     if slug == "gsap-frameworks" and (q | ctx) & {"react", "nextjs"} and not q & {"svelte", "vue"}:
         return False
     if slug == "gsap-react" and (q | ctx) & {"svelte", "vue"} and not q & {"react", "nextjs"}:
@@ -233,6 +378,10 @@ def compatible(row, title, q, ctx):
 def search(lib, query, project, kind, limit, category="all"):
     q = set(words(query))
     raw = query.strip().casefold()
+    intent = concepts(query)
+    mapped = {t for c in intent for t in c.terms.split()}
+    preferences = getattr(lib, "preferences", {})
+    feedback = getattr(lib, "feedback", {})
     ctx = set(signals(project))
     if not q and category in DEFAULTS:
         q = set(words(DEFAULTS[category])) | (ctx if category == "dev" else set())
@@ -240,7 +389,7 @@ def search(lib, query, project, kind, limit, category="all"):
     rows = []
     freq = collections.Counter()
     for row in lib.rows:
-        if row.get("slug", "").split("-")[0] == "skillsearch":
+        if row.get("slug", row["title"]).casefold().split("-")[0] == "skillsearch":
             continue
         tags = categories(row)
         if category != "all" and category not in tags:
@@ -262,6 +411,13 @@ def search(lib, query, project, kind, limit, category="all"):
         summary = set(words(" ".join(fields[5:])))
         detail = set(words(row.get("prompt", "")[:1150])) if row["type"] == "Prompt" else set()
         terms = title | focus | summary | detail
+        # Project the catalogue into the same concept space as the query.
+        if intent:
+            # Only infer synonyms from descriptive prose, not a bag of unrelated title words.
+            if "_concepts" not in row:
+                row["_concepts"] = enrich(row.get("summary", ""))
+            focus.update(row["_concepts"] & mapped)
+            focus.update(set(OPERATIONS.get(row.get("slug"), "").split()) & mapped)
         freq.update(terms)
         rows.append((row, title, focus, summary, detail))
     ranked = collections.defaultdict(list)
@@ -277,12 +433,44 @@ def search(lib, query, project, kind, limit, category="all"):
         ) and bool(raw)
         if not exact and not compatible(r, title, q, ctx):
             continue
-        overlap = q & (title | focus | summary | detail)
+        pool = title | focus | summary
+        learned = feedback.get(key(r), 0) >= 20
+        if not exact and not learned and len(intent) == 1 and intent[0].label == "form persistence":
+            if not (
+                {"form", "checkout", "cart", "regression"} & pool
+                and {
+                    "persistence",
+                    "recovery",
+                    "debug",
+                    "regression",
+                    "state",
+                    "retain",
+                    "validation",
+                }
+                & pool
+            ):
+                continue
+        boost, meanings = affinity(intent, title, pool, categories(r))
+        overlap = q & (pool | detail)
         hint = related & (title | focus | summary)
         support = ctx & (title | focus | summary)
-        if not exact and not overlap and not hint and (q or not support):
+        if (
+            not exact
+            and not learned
+            and not boost
+            and not overlap
+            and not hint
+            and (q or not support)
+        ):
             continue
-        if not exact and not ((overlap | hint) & (title | focus | summary)) and len(overlap) < 2 and q:
+        if (
+            not exact
+            and not learned
+            and not boost
+            and not ((overlap | hint) & (title | focus | summary))
+            and len(overlap) < 2
+            and q
+        ):
             continue
 
         def weight(w):
@@ -304,6 +492,7 @@ def search(lib, query, project, kind, limit, category="all"):
         if (
             cat == "plugin"
             and not exact
+            and not boost
             and r.get("parent")
             and q
             and not (q & (title | focus))
@@ -311,14 +500,40 @@ def search(lib, query, project, kind, limit, category="all"):
             and not (overlap and hint & title)
         ):
             continue
-        ranked[cat].append((score, r, overlap, hint, support))
+        if not exact:
+            if r.get("requires_plugin") and r["requires_plugin"].casefold() not in q:
+                score *= 0.40
+                boost *= 0.33
+            if r.get("host") and r["host"] not in ("both", getattr(lib, "target_host", None)):
+                score *= 0.85
+            operations = set(OPERATIONS.get(r.get("slug"), "").split())
+            score += boost + min(22, 5 * len(mapped & operations))
+            score += feedback.get(key(r), 0)
+            for term, mode in preferences.items():
+                if term.casefold() in (
+                    key(r).casefold(),
+                    r["title"].casefold(),
+                    r.get("slug", "").casefold(),
+                ) or (":" not in term and words(term) and set(words(term)) <= pool):
+                    score += 7 if mode == "prefer" else -14
+            if score <= 0 or (
+                not learned
+                and intent
+                and not boost
+                and len(overlap) < 2
+                and not ((cat == "plugin" or hint) and q & title)
+            ):
+                continue
+        ranked[cat].append((score, r, overlap, hint, support, meanings, exact))
     out = {}
     for cat in ("skill", "prompt", "plugin", "reference"):
         if kind not in ("all", cat):
             continue
         chosen = []
         parents = collections.Counter()
-        for _score, r, overlap, hint, support in sorted(ranked[cat], key=lambda i: -i[0]):
+        for _score, r, overlap, hint, support, meanings, exact in sorted(
+            ranked[cat], key=lambda i: -i[0]
+        ):
             parent = lib.ids[r["parent"]] if "parent" in r else r
             if cat == "plugin" and parents[parent["id"]] >= 2:
                 continue
@@ -328,6 +543,19 @@ def search(lib, query, project, kind, limit, category="all"):
                 "name": r["title"],
                 "type": r["type"],
                 "why": sorted(overlap),
+                "concepts": meanings,
+                "confidence": "exact"
+                if exact
+                else "strong"
+                if meanings or len(overlap) > 1 or feedback.get(key(r), 0) >= 20
+                else "possible",
+                "available_in": sorted({x["host"] for x in r.get("locations", ())}),
+                "source": r.get("source_label", "catalogue"),
+                "saved_outcome": "accepted"
+                if feedback.get(key(r), 0) > 0
+                else "rejected"
+                if feedback.get(key(r), 0) < 0
+                else None,
                 "stack": sorted(support),
                 "related": sorted(hint),
                 "summary": r["summary"][:190],

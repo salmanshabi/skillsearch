@@ -7,15 +7,64 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from intent import enrich
 from lanes import categories
 from library_next import key
 from materialize import HOSTS, directory, readable
 from rank import CUES, group, words
 
 NAME = r"[a-zA-Z0-9][\w.-]{0,80}(?::[a-zA-Z0-9][\w.-]{0,80})?"
-SKILL_PATH = re.compile(r"(?:^|[/\\])(" + NAME + r")[/\\]SKILL\.md(?=$|[\s'\x22\x60\\;|),])", re.I)
+SKILL_PATH = re.compile(
+    r"(?:^|[/\\])(" + NAME + r")[/\\]SKILL\.md(?=$|[\s'\x22\x60\\;|),])", re.IGNORECASE
+)
 SKIP = set(
-    "used previously previous earlier last one once other old remember chat chats history session sessions conversation conversations name named did made produce produced created built making again when where was which had used before look called chatgpt claude codex showed show these those used time".split()
+    [
+        "used",
+        "previously",
+        "previous",
+        "earlier",
+        "last",
+        "one",
+        "once",
+        "other",
+        "old",
+        "remember",
+        "chat",
+        "chats",
+        "history",
+        "session",
+        "sessions",
+        "conversation",
+        "conversations",
+        "name",
+        "named",
+        "did",
+        "made",
+        "produce",
+        "produced",
+        "created",
+        "built",
+        "making",
+        "again",
+        "when",
+        "where",
+        "was",
+        "which",
+        "had",
+        "used",
+        "before",
+        "look",
+        "called",
+        "chatgpt",
+        "claude",
+        "codex",
+        "showed",
+        "show",
+        "these",
+        "those",
+        "used",
+        "time",
+    ]
 )
 STRENGTH = {"invoked": 4, "read instructions": 3, "requested": 2, "mentioned": 1}
 LINE_LIMIT = 4 * 1024**2
@@ -104,7 +153,7 @@ def calls(name, args):
     return [(skill, "read instructions") for skill in SKILL_PATH.findall(target)]
 
 
-def evidence(path, host, project, scope, counts):
+def evidence(path, host, project, scope, counts, excluded=()):
     """Correlate a read or invocation with a successful tool result and nearby user task."""
     cwd = None
     pending = {}
@@ -112,6 +161,10 @@ def evidence(path, host, project, scope, counts):
     latest = ""
 
     def is_target():
+        if excluded and (
+            not cwd or any(Path(os.path.normpath(cwd)).is_relative_to(x) for x in excluded)
+        ):
+            return False
         if scope == "all":
             return True
         if not cwd:
@@ -140,7 +193,7 @@ def evidence(path, host, project, scope, counts):
                 yield (skill_block[1], "requested", current, older)
                 return
             if text != latest:
-                older, current = current, set(words(text[:8000]))
+                older, current = current, set(words(text[:8000])) | enrich(text[:8000])
                 latest = text
         # Keep only names. The caller checks unconfirmed mentions against the catalogue.
         if role == "assistant":
@@ -191,7 +244,9 @@ def evidence(path, host, project, scope, counts):
                     out,
                 ):
                     continue
-                if re.search(r"(?i)(exit(?:ed with)?[_ ]code\D{0,5}0|^name:\s|[\r\n]name:\s|^---)", out):
+                if re.search(
+                    r"(?i)(exit(?:ed with)?[_ ]code\D{0,5}0|^name:\s|[\r\n]name:\s|^---)", out
+                ):
                     for token, label in item[0]:
                         yield token, label, item[1], item[2]
         else:
@@ -219,7 +274,9 @@ def evidence(path, host, project, scope, counts):
                         hits = calls(str(part.get("name")), part.get("input"))
                         if hits:
                             pending[part["id"]] = (hits, current, older)
-                    if part.get("type") == "tool_result" and isinstance(part.get("tool_use_id"), str):
+                    if part.get("type") == "tool_result" and isinstance(
+                        part.get("tool_use_id"), str
+                    ):
                         item = pending.pop(part["tool_use_id"], None)
                         if item and not part.get("is_error"):
                             for token, label in item[0]:
@@ -253,7 +310,9 @@ def installed_instructions(project, target_host, name):
     return found
 
 
-def recall(lib, project, query, scope, source, category, limit, max_files, target_host):
+def recall(
+    lib, project, query, scope, source, category, limit, max_files, target_host, excluded=()
+):
     names = defaultdict(list)
     for row in lib.rows:
         if group(row) == "reference":
@@ -266,16 +325,17 @@ def recall(lib, project, query, scope, source, category, limit, max_files, targe
         }:
             if name:
                 names[name.lower()].append(row)
-    q = set(words(query)) - SKIP
+    q = (set(words(query)) | enrich(query)) - SKIP
     if not q:
         raise ValueError("Describe a past task or skill with at least one specific term.")
     related = {v for t in q for v in CUES.get(t, ())} - q
     scores = {}
+    groups = {}
     files = transcript_files(source)
     counts = Counter()
     for stamp, host, path in files[: max_files or None]:
         try:
-            for token, label, task, older in evidence(path, host, project, scope, counts):
+            for token, label, task, older in evidence(path, host, project, scope, counts, excluded):
                 if not re.fullmatch(NAME, token) or token.lower().startswith("skillsearch"):
                     continue
                 known = names[token.casefold()]
@@ -287,16 +347,25 @@ def recall(lib, project, query, scope, source, category, limit, max_files, targe
                     and not re.fullmatch(r"[\w-]+:[\w-]+|[a-z0-9]+(?:-[a-z0-9]+)+", token)
                 ):
                     continue
-                if category != "all" and known and not any(category in categories(r) for r in known):
+                if (
+                    category != "all"
+                    and known
+                    and not any(category in categories(r) for r in known)
+                ):
                     continue
                 direct = q & (task | set(words(token)))
+                # Restrict inferred history matches to an actual prior behavior or skill name.
+                # Keep literal terms more influential than expanded aliases.
                 context = q & older
                 near = related & task
                 if not direct and not near and not context:
                     continue
-                score = (len(direct) * 5 + len(context - direct) * 1.25 + len(near) * 2) * STRENGTH[
-                    label
-                ]
+                score = (
+                    len(direct) * 2
+                    + len(direct & set(words(query))) * 4
+                    + len(context - direct) * 1.25
+                    + len(near) * 2
+                ) * STRENGTH[label]
                 identifier = token.lower()
                 if identifier in scores and scores[identifier][0] >= score:
                     continue
@@ -311,11 +380,16 @@ def recall(lib, project, query, scope, source, category, limit, max_files, targe
                 if not known:
                     item["catalogue"] = "No current match. Check installed skills or plugins."
                 scores[identifier] = (score, item)
+                # Keep only the grouping during this search. Never emit session paths or text.
+                groups[identifier] = (path, task)
             counts["files_scanned"] += 1
         except (OSError, TypeError, ValueError, OverflowError, RecursionError):
             counts["unreadable_files"] += 1
     matches = [v for _, v in sorted(scores.values(), key=lambda s: -s[0])[:limit]]
+    anchor = next((m for m in matches if m["evidence"] in ("invoked", "read instructions")), None)
     for match in matches:
+        if anchor and groups[anchor["skill"].lower()] == groups[match["skill"].lower()]:
+            match["same_task"] = True
         match["installed"] = installed_instructions(project, target_host, match["skill"])
         if not match["keys"] and match["installed"]:
             match["catalogue"] = "Local skill available outside the catalogue."

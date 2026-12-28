@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-visual"
+  short_description: "Identify an effect from a visual reference"
+  default_prompt: "Use $skillsearch-visual to find the effect in this reference and adapt it here."
+policy:
+  allow_implicit_invocation: false

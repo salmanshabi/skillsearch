@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-stack"
+  short_description: "Combine compatible skills, prompts and plugins"
+  default_prompt: "Use $skillsearch-stack to assemble a local workflow for this project and implement it."
+policy:
+  allow_implicit_invocation: false

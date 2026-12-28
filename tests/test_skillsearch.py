@@ -60,7 +60,7 @@ class SkillSearchTests(unittest.TestCase):
             self.execute(ROOT / "install.py")
         for host, folder in (("codex", ".agents"), ("claude", ".claude")):
             parent = self.home / folder / "skills"
-            self.assertEqual(len(list(parent.glob("skillsearch*/SKILL.md"))), 7)
+            self.assertEqual(len(list(parent.glob("skillsearch*/SKILL.md"))), 15)
             cli = parent / "skillsearch/scripts/skillsearch.py"
             for lane, query, want in [
                 ("design", "typography", "layout-rhythm"),

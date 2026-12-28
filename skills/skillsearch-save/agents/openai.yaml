@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-save"
+  short_description: "Save a verified workflow for future reuse"
+  default_prompt: "Use $skillsearch-save to save the successful method as an original reusable workflow."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,6 @@
+interface:
+  display_name: "skillsearch-memory"
+  short_description: "Inspect, edit or remove private workflow memory"
+  default_prompt: "Use $skillsearch-memory to list my saved workflows and preferences."
+policy:
+  allow_implicit_invocation: false

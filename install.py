@@ -2,6 +2,7 @@
 """Install skillsearch for this user. Run with python3 -I install.py from a reviewed checkout."""
 
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
@@ -9,14 +10,36 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent / "skills"
-NAMES = ["skillsearch"] + [
-    "skillsearch-" + s for s in ("design", "dev", "motion", "3d", "video", "marketing")
-]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "skillsearch/scripts"))
+from distribution import CORE, NAMES, VERSION
+
 HOSTS = {"codex": ".agents", "claude": ".claude"}
-CORE = ["references/starter.json"] + [
-    "scripts/" + s + ".py"
-    for s in ("catalogue", "history", "lanes", "library_next", "materialize", "rank", "skillsearch")
-]
+
+# Hashes of the exact public 1.x release. No local data or payloads.
+PREVIOUS = {
+    "skillsearch": "a4fe3dd4742137accb3587c48dea8adb7aeec3205d1582fa21225f19cbe4fff4",
+    "skillsearch-3d": "f5bd0daf628ec54e14d81b8b768c5100b6c9778f4fb507cf0ba448aa3bc4b868",
+    "skillsearch-design": "e678255c72f4fd51356340f3806242ba546acd917891cfbda4b087992b53c762",
+    "skillsearch-dev": "471dfd99b49cb0a8df109a59ad181c611844642500aeaa2bf2e5d2296a33c9d3",
+    "skillsearch-marketing": "4b80d113b30b2339c78a839040d3fc27929c98b9141609ea59a6e4068e376f3d",
+    "skillsearch-motion": "86c085c52d7a58947952ce54353195d1927c49b1b646900eb3222c3a538d364e",
+    "skillsearch-video": "7f5cbc3bea09bfbcae894470162b7f9230a4995feb4f4a5fd4f84b996f528038",
+}
+
+
+def fingerprint(dest):
+    h = hashlib.sha256()
+    for file in sorted(dest.rglob("*")):
+        if file.is_symlink():
+            raise ValueError("Preserving linked files in " + str(dest))
+        if file.is_dir():
+            continue
+        if not file.is_file() or file.stat().st_size > 1024 * 1024:
+            raise ValueError("Unexpected installation file.")
+        h.update((file.relative_to(dest).as_posix() + "\0").encode())
+        h.update(hashlib.sha256(file.read_bytes()).digest())
+    return h.hexdigest()
 
 
 def folder(home, *parts):
@@ -28,7 +51,7 @@ def folder(home, *parts):
     return current
 
 
-def install(host, library, sync_url=None):
+def install(host, library, sync_url=None, upgrade=False):
     home = Path.home().resolve()
     targets = []
     for platform, base in HOSTS.items():
@@ -37,6 +60,9 @@ def install(host, library, sync_url=None):
         for name in NAMES:
             files = ["SKILL.md", "agents/openai.yaml"] + (CORE if name == "skillsearch" else [])
             dest = folder(home, base, "skills", name)
+            replacing = False
+            if dest.exists() and upgrade and name in PREVIOUS:
+                replacing = fingerprint(dest) == PREVIOUS[name]
             for rel in files:
                 src = ROOT / name / rel
                 if (
@@ -45,15 +71,25 @@ def install(host, library, sync_url=None):
                     or not src.is_file()
                 ):
                     raise ValueError(f"Missing or invalid distribution file: {src}")
-                if dest.exists():
+                if dest.exists() and not replacing:
                     old = dest / rel
                     folder(dest, *Path(rel).parts[:-1])
-                    if old.is_symlink() or not old.is_file() or old.read_bytes() != src.read_bytes():
+                    if (
+                        old.is_symlink()
+                        or not old.is_file()
+                        or old.read_bytes() != src.read_bytes()
+                    ):
                         raise ValueError(
                             f"Preserving a different version of {dest}. Move it aside before reinstalling."
                         )
-            if not dest.exists():
-                targets.append((dest, files))
+            if replacing and all(
+                (dest / rel).is_file()
+                and (dest / rel).read_bytes() == (ROOT / name / rel).read_bytes()
+                for rel in files
+            ):
+                replacing = False
+            if not dest.exists() or replacing:
+                targets.append((dest, files, replacing))
     if library and sync_url:
         raise ValueError("Choose one library source.")
     if sync_url:
@@ -93,7 +129,7 @@ def install(host, library, sync_url=None):
             raise ValueError(
                 f"Refusing to overwrite {config}. Choose SKILLSEARCH_LIBRARY for a temporary override."
             )
-    for dest, files in targets:
+    for dest, files, replacing in targets:
         dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".new-") as tmp:
             stage = Path(tmp) / dest.name
@@ -102,6 +138,18 @@ def install(host, library, sync_url=None):
                 output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 output.write_bytes((ROOT / dest.name / rel).read_bytes())
                 output.chmod(0o600)
+            if replacing:
+                if dest.is_symlink() or fingerprint(dest) != PREVIOUS[dest.name]:
+                    raise ValueError("Previous version changed while installing.")
+                # Keep the old directory until the new one is in place.
+                old = Path(tmp) / "previous"
+                dest.rename(old)
+                try:
+                    stage.rename(dest)
+                except BaseException:
+                    old.rename(dest)
+                    raise
+                continue
             if dest.is_symlink() or dest.exists():
                 raise ValueError(f"Destination changed: {dest}")
             stage.rename(dest)
@@ -117,7 +165,9 @@ def install(host, library, sync_url=None):
             os.open(config, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8"
         ) as f:
             f.write(value)
-    print(f"Installed {len(targets)} new folders. The skill and all six shortcuts are ready for {host}.")
+    print(
+        f"skillsearch {VERSION}. Installed or updated {len(targets)} folders. All {len(NAMES) - 1} shortcuts are ready for {host}."
+    )
     if library:
         print("Configured a local library path. The catalogue stays in place.")
 
@@ -125,9 +175,14 @@ def install(host, library, sync_url=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", choices=("both", *HOSTS), default="both")
+    parser.add_argument(
+        "--upgrade", action="store_true", help="Replace only verified unmodified 1.x installations"
+    )
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument(
-        "--library", type=Path, help="Optional JSON or offline HTML file to use as the personal default"
+        "--library",
+        type=Path,
+        help="Optional JSON or offline HTML file to use as the personal default",
     )
     sources.add_argument(
         "--sync-library", metavar="HTTPS_URL", help="Unlock and refresh a private offline library"
@@ -148,7 +203,7 @@ if __name__ == "__main__":
             args.sync_library = endpoint.read_text(encoding="utf-8").strip()
         if args.sync_library is not None and not args.sync_library:
             raise ValueError("A library address is required.")
-        install(args.host, args.library, args.sync_library)
+        install(args.host, args.library, args.sync_library, args.upgrade)
     except (KeyError, IndexError, TypeError, subprocess.SubprocessError):
         parser.error("Full library verification failed. No starter catalogue was selected.")
     except (OSError, ValueError) as exc:
