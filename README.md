@@ -99,7 +99,7 @@ The helper also supports compatible NEXT offline HTML exports. The optional `--l
 
 ### Install from a protected library
 
-Use the command supplied by the library, or extract its team ZIP and run `python3 -I install.py --host both --upgrade` inside the extracted folder. A team ZIP can include a `library-url.txt` containing only its HTTPS endpoint. A public checkout uses the starter catalogue unless you configure a source.
+Use the command supplied by the library, or extract its team ZIP and run `python3 -I install.py --host both --upgrade` inside the extracted folder. A team ZIP may include a small launcher that fetches the current source when run, or a complete checkout with a `library-url.txt` endpoint. A public checkout uses the starter catalogue unless you configure a source.
 
 For a compatible encrypted endpoint you administer, the equivalent command is
 
@@ -142,6 +142,6 @@ History defaults to the current project and checks the 200 most recent files acr
 
 ## Maintenance
 
-Run `python3 -I -m unittest discover -s tests -v` from the checkout for offline tests with synthetic conversations and an isolated home directory. To uninstall, remove the fifteen listed folders from the chosen personal skills directory and review `~/.config/skillsearch` for any settings, private offline copy and memory you no longer need. To update from an earlier release, pull changes and run `python3 -I install.py --upgrade`. The installer checks known release fingerprints and refuses to overwrite modified installations. Review any differences and move a customized installation aside first. Project files and private libraries are independent of the installer.
+Run `python3 -I -m unittest discover -s tests -v` from the checkout for offline tests with synthetic conversations and an isolated home directory. To uninstall, remove the fifteen listed folders from the chosen personal skills directory and review `~/.config/skillsearch` for any settings, private offline copy and memory you no longer need. To update from an earlier release, pull changes and run `python3 -I install.py --upgrade`. Each newly installed skill folder carries a small `.skillsearch-installed.sha256` receipt containing only a file fingerprint. The installer checks it before upgrades, recognizes older releases and refuses to replace modified installations. Review any differences and move a customized installation aside first. Project files and private libraries are independent of the installer.
 
 [MIT](LICENSE) covers this repository. External skills, plugins, data and media retain their own licenses.
