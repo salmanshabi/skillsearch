@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from materialize import readable
-from memory import visible
+from memory import shared, visible
 from planner import conflicts, stack
 from rank import signals
 
@@ -146,7 +146,7 @@ def doctor(lib, project, host, state, names, core):
             if k not in lib.by_key:
                 issues.append(name + " cannot resolve " + k)
         issues.extend(conflicts(data["keys"]))
-    if not lib.portable and not lib.live and Path(lib.source).stat().st_mode & 0o077:
+    if not lib.portable and not lib.live and shared(Path(lib.source)):
         issues.append("Offline HTML is readable beyond the owner. Review its permissions.")
     deps = {
         name: bool(shutil.which(name))

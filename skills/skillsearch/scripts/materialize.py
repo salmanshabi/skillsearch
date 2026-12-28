@@ -141,7 +141,7 @@ def local_plugins(name, host, project):
     if host == "claude":
         reg = home / ".claude/plugins/installed_plugins.json"
         if readable(reg):
-            plugins = json.loads(reg.read_text()).get("plugins", {})
+            plugins = json.loads(reg.read_text("utf-8")).get("plugins", {})
             for ident, entries in plugins.items():
                 if ident.split("@")[0].casefold() != name.casefold():
                     continue

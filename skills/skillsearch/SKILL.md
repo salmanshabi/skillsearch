@@ -9,7 +9,7 @@ Start from the result the user describes. A request to find or recall a skill no
 
 ## Route the request
 
-Use the trusted helper alongside this file. Set SCRIPT to the absolute path of `scripts/skillsearch.py` in this installation, HOST to codex or claude, and ROOT to the active project. Personal locations are `~/.agents/skills/skillsearch` for Codex and `~/.claude/skills/skillsearch` for Claude Code. Keep the working directory in the project. Commands below use a shell function for brevity.
+Use the trusted helper alongside this file. Set SCRIPT to the absolute path of `scripts/skillsearch.py` in this installation, HOST to codex or claude, and ROOT to the active project. Personal locations are `~/.agents/skills/skillsearch` for Codex and `~/.claude/skills/skillsearch` for Claude Code. Keep the working directory in the project. Commands below use a shell function for brevity. On Windows, use `py -3` in place of `python3` if that command is missing.
 
 ```sh
 skillsearch_local() {

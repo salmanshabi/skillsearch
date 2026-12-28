@@ -1,14 +1,20 @@
 """Owner-only, explicitly saved metadata. No transcripts, cached prompts or credentials."""
 
-import fcntl
 import json
 import os
 import re
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
 from materialize import directory, readable
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 KEY = r"(?:skill|plugin|prompt|id|local):[a-zA-Z0-9][a-zA-Z0-9_.:@-]{0,149}"
@@ -37,6 +43,28 @@ def slug(name):
     return name
 
 
+def shared(path):
+    """Report POSIX access beyond the owner. Windows mode bits do not describe its ACLs."""
+    return os.name != "nt" and bool(path.stat().st_mode & 0o077)
+
+
+def acquire(lock):
+    """Wait for an exclusive lock. Closing the file releases it."""
+    if fcntl:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            return
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
+
+
 def config():
     return directory(Path.home().resolve(), ".config", "skillsearch")
 
@@ -45,7 +73,7 @@ def read():
     path = config() / "state.json"
     if not path.exists() and not path.is_symlink():
         return {"version": 1, "recipes": {}, "preferences": {}, "excluded": [], "sources": []}
-    if not readable(path) or path.stat().st_size > 2_000_000 or path.stat().st_mode & 0o077:
+    if not readable(path) or path.stat().st_size > 2_000_000 or shared(path):
         raise ValueError("Expected a private regular state.json under 2 MB (0600).")
     state = json.loads(path.read_text("utf-8"))
     if (
@@ -68,9 +96,14 @@ def read():
 def update(fn):
     folder = directory(Path.home().resolve(), ".config", "skillsearch", create=True)
     with os.fdopen(
-        os.open(folder / ".state.lock", os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "wb"
+        os.open(
+            folder / ".state.lock",
+            os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        ),
+        "wb",
     ) as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        acquire(lock)
         state = read()
         answer = fn(state)
         data = json.dumps(state, indent=2, ensure_ascii=False).encode()
@@ -157,7 +190,7 @@ def save(state, project, args, lib):
                 and f.is_relative_to(project)
                 and not any(part.startswith(".") for part in f.relative_to(project).parts)
             ):
-                files.append(plain(str(f.relative_to(project))))
+                files.append(plain(f.relative_to(project).as_posix()))
             else:
                 raise ValueError("Use project-relative, non-hidden source files.")
         data.update(
